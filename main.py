@@ -1,11 +1,11 @@
-from OBD2_CAN import OBD2, cls
+from OBD2_CAN import OBD2
 
 bus = OBD2('COM12', 38400)
-bus.begin(False, False, False, 6, False)
+bus.begin(protocol_n=6)
 
-r = bus.sendRaw("010C")
-print(r)
 
-a = input()
+
+#code
+
 
 del bus
