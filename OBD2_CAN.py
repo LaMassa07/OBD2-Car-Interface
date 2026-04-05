@@ -37,6 +37,51 @@ fuel_system_status_description = {
     16: "Closed loop, using at least one oxygen sensor but there is a fault in the feedback system"
 }
 
+standards_OBD = {
+    1:	"OBD-II as defined by the CARB",
+    2:	"OBD as defined by the EPA",
+    3:	"OBD and OBD-II",
+    4:	"OBD-I",
+    5:	"Not OBD compliant",
+    6:	"EOBD (Europe)",
+    7:	"EOBD and OBD-II",
+    8:	"EOBD and OBD",
+    9:	"EOBD, OBD and OBD II",
+    10:	"JOBD (Japan)",
+    11:	"JOBD and OBD II",
+    12:	"JOBD and EOBD",
+    13:	"JOBD, EOBD, and OBD II",
+    14:	"OBD, EOBD, and KOBD",
+    15:	"OBD, OBD II, EOBD, and KOBD",
+    16:	"Reserved",
+    17:	"Engine Manufacturer Diagnostics (EMD)",
+    18:	"Engine Manufacturer Diagnostics Enhanced (EMD+)",
+    19:	"Heavy Duty On-Board Diagnostics (Child/Partial) (HD OBD-C)",
+    20:	"Heavy Duty On-Board Diagnostics (HD OBD)",
+    21:	"World Wide Harmonized OBD (WWH OBD)",
+    22:	"Reserved",
+    23:	"Heavy Duty Euro OBD Stage I without NOx control (HD EOBD-I)",
+    24:	"Heavy Duty Euro OBD Stage I with NOx control (HD EOBD-I N)",
+    25:	"Heavy Duty Euro OBD Stage II without NOx control (HD EOBD-II)",
+    26:	"Heavy Duty Euro OBD Stage II with NOx control (HD EOBD-II N)",
+    27:	"Heavy Duty ZEV",
+    28:	"Brazil OBD Phase 1 (OBDBr-1)",
+    29:	"Brazil OBD Phase 2 (OBDBr-2)",
+    30:	"Korean OBD (KOBD)",
+    31:	"India OBD I (IOBD I)",
+    32:	"India OBD II (IOBD II)",
+    33:	"Heavy Duty Euro OBD Stage VI (HD EOBD-IV)",
+    34:	"OBD, OBD-II, and HD OBD",
+    35:	"Brazil OBD Phase 3 (OBDBr-3)"
+}
+
+dtc_codes = {
+    "00": 'P', #Powertrain
+    "01": 'C', #Chassis
+    "10": 'B', #Body
+    "11": 'U' #Network
+}
+
 
 
 class OBD2:
@@ -124,7 +169,7 @@ class OBD2:
     def getPIDs(self):
         for i in range(7):
             cmd = "01" + hex(32*i)[2:].zfill(2)
-            r = self.sendRaw(cmd).strip()  # rimuove spazi/CR/LF
+            r = self.sendRaw(cmd)
             if len(r) < 12:
                 print(f"Risposta non valida per comando {cmd}: {r}")
                 continue
@@ -133,14 +178,29 @@ class OBD2:
             num = int(ABCD, 16)
             bin_value = bin(num)[2:].zfill(len(ABCD)*4)
 
-            for j in range(1 + 32*i, 33 + 32*i):
+            for j in range(1, 33):
                 if j > 200:
                     break
-                print(f"PID {hex(j)}: {'✅' if bin_value[j-1] == '1' else '❌'}")
+                print(f"PID {hex(j*i)}: {'✅' if bin_value[j-1] == '1' else '❌'}")
+
+    #stored errors
+    def getERRORS(self):
+        r = self.sendRaw("03")
+        A = r[2:4]
+
+        num = int(A, 16)
+        bin_value = bin(num)[2:].zfill(len(A)*4)
+
+        code = dtc_codes[bin_value[0:2]]
+        n1 = bin_value[2:4]
+
+        s = code + n1 + r[4:]
+        return s
 
 
 
-    #OTTENERE PARAMETRI (PER ORA FUNZIONA SOLO CON begin() DEFAULT)
+
+    #OTTENERE PARAMETRI (PER ORA FUNZIONA SOLO CON IL begin() DEFAULT)
     #rpm
     def getRPM(self):
         r = self.sendRaw("010C")
@@ -222,6 +282,33 @@ class OBD2:
         else:
             return "errore con il FUEL_SYSTEM_STATUS!"
 
+    #odometer
+    def getODOMETER(self):
+        r = self.sendRaw("01A6")
+        A = int(r[4:6], 16)
+        B = int(r[6:8], 16)
+        C = int(r[8:10], 16)
+        D = int(r[10:12], 16)
+        o = ((A * pow(2, 24)) + (B * pow(2, 16)) + (C * pow(2, 8)) + D)/10
+        return str(o) + "km"
+
+    #standard OBD
+    def getSTANDARD(self):
+        r = self.sendRaw("011C")
+        A = int(r[4:6], 16)
+        if A in standards_OBD:
+            s = standards_OBD[A]
+        else:
+            s = "not available"
+        return s
+    
+    #run time since engine start
+    def getRUN_TIME(self):
+        r = self.sendRaw("011F")
+        A = int(r[4:6], 16)
+        B = int(r[6:8], 16)
+        rt = (256 * A)+B
+        return str(rt) + "s"
 
 
     #distruttore
